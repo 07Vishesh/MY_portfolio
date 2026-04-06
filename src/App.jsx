@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Analytics } from "@vercel/analytics/react";
 
 const navItems = [
   { id: "about", label: "About" },
@@ -399,6 +400,7 @@ function App() {
           </a>
         </div>
       </footer>
+      <Analytics />
     </div>
   );
 }
