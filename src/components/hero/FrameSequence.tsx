@@ -1,15 +1,40 @@
 "use client";
 import { useEffect, useRef } from "react";
+import { mountCanvasCloud } from "./canvasCloud";
 
 const last = 241;
 const pad = (n: number) => String(n).padStart(3, "0");
 
 type Cloud = ReturnType<typeof import("./cloud").mountCloud>;
 
+type Frame = ImageBitmap | HTMLImageElement;
+function release(frame: Frame) {
+  if ("close" in frame) frame.close();
+}
+
+async function decode(blob: Blob): Promise<Frame> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      return await createImageBitmap(blob);
+    } catch {
+      // Some Android decoders only support WebP through the image element.
+    }
+  }
+  const image = new Image();
+  image.src = URL.createObjectURL(blob);
+  try {
+    await image.decode();
+    return image;
+  } finally {
+    URL.revokeObjectURL(image.src);
+  }
+}
+
 function play(
   canvas: HTMLCanvasElement,
   small: boolean,
   field: HTMLDivElement,
+  saveData: boolean,
 ) {
   const windowSlot = document.querySelector<HTMLElement>(".bio-window")!;
   let cloud: Cloud;
@@ -20,8 +45,8 @@ function play(
   if (!surface) return;
   const context = surface;
   const size = small ? "small" : "large";
-  const radius = small ? 4 : 6;
-  const cache = new Map<number, ImageBitmap>();
+  const radius = saveData ? 0 : small ? 4 : 6;
+  const cache = new Map<number, Frame>();
   const pending = new Map<number, AbortController>();
   const failed = new Set<number>();
   let current = 0,
@@ -82,14 +107,14 @@ function play(
     for (const [n, bitmap] of cache) {
       if (!wanted.includes(n)) {
         cache.delete(n);
-        bitmap.close();
+        release(bitmap);
       }
     }
     for (const [n, controller] of pending) {
-      if (Math.abs(n - target) > radius * 2) controller.abort();
+      if (Math.abs(n - target) > Math.max(12, radius * 2)) controller.abort();
     }
     for (const n of wanted) {
-      if (pending.size >= 4) break;
+      if (pending.size >= (saveData ? 2 : 4)) break;
       if (cache.has(n) || pending.has(n) || failed.has(n)) continue;
       const controller = new AbortController();
       pending.set(n, controller);
@@ -103,8 +128,8 @@ function play(
         cache: "force-cache",
       });
       if (!response.ok) throw new Error("Missing frame");
-      const bitmap = await createImageBitmap(await response.blob());
-      if (closed || signal.aborted) bitmap.close();
+      const bitmap = await decode(await response.blob());
+      if (closed || signal.aborted) release(bitmap);
       else cache.set(n, bitmap);
     } catch {
       if (!signal.aborted) failed.add(n);
@@ -156,13 +181,18 @@ function play(
           ? 1 - ((1 - x) * (1 - x)) / 0.32
           : (x - 0.1) / 0.8;
     const position = 1 + (last - 1) * Math.min(1, renderedY / max);
-    const next = Math.round(position);
+    // Data Saver requests only the current small frame, without prefetch.
+    const next = saveData
+      ? 1 + 4 * Math.round((position - 1) / 4)
+      : Math.round(position);
     if (next !== target) {
       direction = Math.sign(next - target);
       failed.clear();
     }
     target = next;
-    draw(cloud && distance > -1 && distance < 1.6 ? position : target);
+    draw(
+      !saveData && cloud && distance > -1 && distance < 1.6 ? position : target,
+    );
     if (current) cloud?.update(now, blend, current, paint);
   }
   function schedule() {
@@ -198,15 +228,24 @@ function play(
       cloud = undefined;
       return;
     }
+    function useCanvas() {
+      if (closed || id !== generation) return;
+      cloud?.dispose();
+      cloud = mountCanvasCloud(field, canvas, windowSlot, schedule);
+      schedule();
+    }
+    if (saveData || (small && matchMedia("(pointer: coarse)").matches)) {
+      useCanvas();
+      return;
+    }
     void import("./cloud")
       .then(({ mountCloud }) => {
         if (closed || id !== generation) return;
         cloud = mountCloud(field, canvas, small, schedule);
-        schedule();
+        if (!cloud) useCanvas();
+        else schedule();
       })
-      .catch(() => {
-        /* The original image sequence is independent of WebGL. */
-      });
+      .catch(useCanvas);
   }
   return {
     setParticles,
@@ -220,14 +259,20 @@ function play(
       window.removeEventListener("resize", schedule);
       document.removeEventListener("visibilitychange", visibility);
       for (const controller of pending.values()) controller.abort();
-      for (const bitmap of cache.values()) bitmap.close();
+      for (const bitmap of cache.values()) release(bitmap);
       delete canvas.dataset.frame;
       if (label) label.textContent = "001";
     },
   };
 }
 
-export default function FrameSequence({ particles }: { particles: boolean }) {
+export default function FrameSequence({
+  active,
+  particles,
+}: {
+  active: boolean;
+  particles: boolean;
+}) {
   const holder = useRef<HTMLDivElement>(null);
   const player = useRef<ReturnType<typeof play>>(undefined);
   const requested = useRef(particles);
@@ -238,7 +283,7 @@ export default function FrameSequence({ particles }: { particles: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current!;
-    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    if (!active) return;
     const compact = matchMedia("(max-width: 900px)");
     const network = (
       navigator as Navigator & { connection?: { saveData?: boolean } }
@@ -247,24 +292,23 @@ export default function FrameSequence({ particles }: { particles: boolean }) {
     function sync() {
       player.current?.dispose();
       player.current = undefined;
-      if (
-        !motion.matches &&
-        !network?.saveData &&
-        "createImageBitmap" in window
-      ) {
-        player.current = play(canvas, compact.matches, holder.current!);
-        player.current?.setParticles(requested.current);
-      }
+      const saveData = !!network?.saveData;
+      player.current = play(
+        canvas,
+        compact.matches || saveData,
+        holder.current!,
+        saveData,
+      );
+      player.current?.setParticles(requested.current);
     }
     sync();
-    motion.addEventListener("change", sync);
     compact.addEventListener("change", sync);
     return () => {
-      motion.removeEventListener("change", sync);
       compact.removeEventListener("change", sync);
       player.current?.dispose();
+      player.current = undefined;
     };
-  }, []);
+  }, [active]);
   return (
     <div className="frame-stage" aria-hidden="true">
       <div className="film">

@@ -1330,8 +1330,6 @@ html:not(.dark) .frame-stage {
     font-size: clamp(40px, 10vw, 78px);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .bio-window {
-    min-height: 36px;
-  }
+.portfolio[data-motion="off"] .bio-window {
+  min-height: 36px;
 }

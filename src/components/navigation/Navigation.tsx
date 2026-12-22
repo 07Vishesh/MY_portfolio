@@ -8,6 +8,8 @@ import {
   Sun,
   Moon,
   Sparkles,
+  Play,
+  Pause,
 } from "lucide-react";
 import { personalInfo, projectsData } from "@/lib/data";
 import { useWorld } from "@/lib/WorldContext";
@@ -31,10 +33,12 @@ function searchText(text: string) {
 }
 export default function Navigation({
   onAsk,
+  motionControl,
   particles,
   toggleParticles,
 }: {
   onAsk: () => void;
+  motionControl: boolean;
   particles: boolean;
   toggleParticles: () => void;
 }) {
@@ -106,13 +110,31 @@ export default function Navigation({
         {!state.activeSection && (
           <button
             className="particle-control"
-            aria-label="Particles"
-            title={particles ? "Turn particles off" : "Turn particles on"}
+            data-motion-control={motionControl}
+            aria-label={motionControl ? "Background motion" : "Particles"}
+            title={
+              motionControl
+                ? particles
+                  ? "Pause background motion"
+                  : "Play background motion"
+                : particles
+                  ? "Turn particles off"
+                  : "Turn particles on"
+            }
             aria-pressed={particles}
             onClick={toggleParticles}
           >
-            <Sparkles size={16} aria-hidden="true" />
-            <span>Particles</span>
+            {motionControl ? (
+              <>
+                {particles ? <Pause size={15} /> : <Play size={15} />}
+                {particles ? "Pause" : "Play"} motion
+              </>
+            ) : (
+              <>
+                <Sparkles size={16} aria-hidden="true" />
+                <span>Particles</span>
+              </>
+            )}
           </button>
         )}
       </div>

@@ -10,6 +10,7 @@ import HeroIntroduction from "@/components/hero/HeroIntroduction";
 import AIAssistant from "@/components/ai/AIAssistant";
 import Navigation from "@/components/navigation/Navigation";
 import Exhibition from "@/components/Exhibition";
+import { useStill } from "@/components/motion/useStill";
 import FrameSequence from "@/components/hero/FrameSequence";
 const rooms = {
   about: dynamic(() => import("@/components/sections/AboutRoom")),
@@ -25,6 +26,9 @@ export default function Home() {
   const { portfolio, state, exitSection } = useWorld();
   const { activeSection } = state;
   const [particles, setParticles] = useState(true);
+  const reduced = useStill();
+  const [playAnyway, setPlayAnyway] = useState(false);
+  const animateBackground = !reduced || playAnyway;
   const guide = useRef<HTMLDialogElement>(null);
   function onAsk() {
     guide.current?.showModal();
@@ -67,12 +71,19 @@ export default function Home() {
   }, [activeSection, exitSection]);
 
   return (
-    <main className="portfolio">
-      <FrameSequence particles={particles} />
+    <main className="portfolio" data-motion={animateBackground ? "on" : "off"}>
+      <FrameSequence
+        active={animateBackground}
+        particles={reduced || particles}
+      />
       <Navigation
         onAsk={onAsk}
-        particles={particles}
-        toggleParticles={() => setParticles((enabled) => !enabled)}
+        motionControl={reduced}
+        particles={reduced ? playAnyway : particles}
+        toggleParticles={() => {
+          if (reduced) setPlayAnyway((playing) => !playing);
+          else setParticles((enabled) => !enabled);
+        }}
       />
       <AIAssistant dialog={guide} />
       <div inert={!!activeSection}>

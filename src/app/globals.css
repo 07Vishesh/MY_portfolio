@@ -980,10 +980,11 @@ dialog::backdrop {
   justify-content: center;
   color: var(--text-secondary);
 }
-.frame-stage:not(:has(.particle-field canvas))
-  ~ .site-nav
-  .particle-control[aria-pressed="true"] {
-  visibility: hidden;
+.particle-control[data-motion-control="true"] {
+  color: var(--accent);
+  font-size: clamp(10px, 2.6vw, 12px);
+  gap: 4px;
+  white-space: nowrap;
 }
 .particle-control[aria-pressed="true"] svg,
 .particle-control:hover {
@@ -998,10 +999,5 @@ dialog::backdrop {
   }
   .site-brand {
     gap: 2px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .particle-control {
-    display: none;
   }
 }
