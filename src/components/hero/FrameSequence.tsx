@@ -228,24 +228,24 @@ function play(
       cloud = undefined;
       return;
     }
-    function useCanvas() {
+    function startCanvasCloud() {
       if (closed || id !== generation) return;
       cloud?.dispose();
       cloud = mountCanvasCloud(field, canvas, windowSlot, schedule);
       schedule();
     }
     if (saveData || (small && matchMedia("(pointer: coarse)").matches)) {
-      useCanvas();
+      startCanvasCloud();
       return;
     }
     void import("./cloud")
       .then(({ mountCloud }) => {
         if (closed || id !== generation) return;
         cloud = mountCloud(field, canvas, small, schedule);
-        if (!cloud) useCanvas();
+        if (!cloud) startCanvasCloud();
         else schedule();
       })
-      .catch(useCanvas);
+      .catch(startCanvasCloud);
   }
   return {
     setParticles,
