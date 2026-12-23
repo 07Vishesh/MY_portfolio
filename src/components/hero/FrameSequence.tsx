@@ -234,7 +234,7 @@ function play(
       cloud = mountCanvasCloud(field, canvas, windowSlot, schedule);
       schedule();
     }
-    if (saveData || (small && matchMedia("(pointer: coarse)").matches)) {
+    if (saveData || matchMedia("(pointer: coarse)").matches) {
       startCanvasCloud();
       return;
     }
